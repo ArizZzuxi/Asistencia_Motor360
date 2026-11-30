@@ -50,7 +50,7 @@ public class PanelInsumosAuditoria extends JPanel {
         tablasAuditoria.add(FabricaComponentes.conTitulo(
                 FabricaComponentes.crearTabla(modeloPendientes), "Pila pendiente (cima arriba)"));
         tablasAuditoria.add(FabricaComponentes.conTitulo(
-                FabricaComponentes.crearTabla(modeloAuditados), "Maletines auditados"));
+                FabricaComponentes.crearTabla(modeloAuditados), "Maletines auditados (listos para el siguiente despacho)"));
         auditoria.add(tablasAuditoria, BorderLayout.CENTER);
 
         JPanel repuestos = new JPanel(new BorderLayout());

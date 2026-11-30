@@ -318,9 +318,18 @@ public class SistemaAsistencia {
         // Asignar recursos y generar/vincular maletin de respuesta rapida
         unidad.setEstado(EstadoUnidad.ASIGNADA);
         tecnico.setEstado(EstadoTecnico.EN_ATENCION);
-        Maletin maletin = new Maletin(
-                String.format("MAL-%03d", consecutivoMaletin++),
-                "Kit de respuesta - " + solicitud.getTipoIncidente().getDescripcion());
+        // Politica: se reutiliza primero un maletin ya auditado (reincorporado a operacion);
+        // solo si no hay ninguno listo se pone en servicio un maletin nuevo.
+        Maletin maletin;
+        if (!maletinesAuditados.estaVacia()) {
+            maletin = maletinesAuditados.obtener(0);
+            maletinesAuditados.eliminar(maletin);
+            maletin.setAuditado(false);
+        } else {
+            maletin = new Maletin(
+                    String.format("MAL-%03d", consecutivoMaletin++),
+                    "Kit de respuesta rapida");
+        }
 
         solicitud.setUnidadAsignada(unidad);
         solicitud.setTecnicoAsignado(tecnico);
@@ -439,7 +448,7 @@ public class SistemaAsistencia {
 
     /**
      * Extrae de la pila de auditoria el ultimo maletin apilado (LIFO), registra la
-     * observacion de revision/reposicion y lo traslada a la lista de maletines auditados.
+     * observacion de revision/reposicion y lo traslada a la lista de maletines auditados, que quedan listos para reincorporarse a operacion en el siguiente despacho.
      * Complejidad temporal: {@code O(1)}.
      *
      * @param observacion Nota de auditoria del encargado de almacen.
@@ -567,6 +576,12 @@ public class SistemaAsistencia {
                         + tecnico.getNombre() + " ya fue asignado a otro servicio.");
             }
 
+            // Si el maletin ya salio de la pila (auditado o reutilizado), el cierre no se puede deshacer
+            if (maletin != null && !retirarMaletinDePilaAuditoria(maletin)) {
+                throw new IllegalStateException(
+                        "No se puede reabrir " + solicitud.getCodigo() + ": su maletin ya fue auditado.");
+            }
+
             pilaAcciones.desapilar();
 
             // Retirar del historial de solucionadas y devolver a rescates activos
@@ -576,11 +591,6 @@ public class SistemaAsistencia {
             unidad.setEstado(EstadoUnidad.ASIGNADA);
             tecnico.setEstado(EstadoTecnico.EN_ATENCION);
             rescatesActivos.agregarAlFinal(solicitud);
-
-            // Retirar el maletin de la pila de auditoria manteniendo el orden LIFO del resto
-            if (maletin != null) {
-                retirarMaletinDePilaAuditoria(maletin);
-            }
 
             return "Revertido cierre prematuro: la solicitud " + solicitud.getCodigo()
                     + " vuelve a estar activa con su unidad y tecnico originales.";
@@ -596,12 +606,15 @@ public class SistemaAsistencia {
      * Complejidad temporal: {@code O(n)}.
      *
      * @param objetivo Maletin que regresa al servicio activo tras un Undo.
+     * @return {@code true} si el maletin estaba en la pila y fue retirado.
      */
-    private void retirarMaletinDePilaAuditoria(Maletin objetivo) {
+    private boolean retirarMaletinDePilaAuditoria(Maletin objetivo) {
         Pila<Maletin> auxiliar = new Pila<>();
+        boolean encontrado = false;
         while (!pilaAuditoriaMaletines.estaVacia()) {
             Maletin actual = pilaAuditoriaMaletines.desapilar();
             if (actual.equals(objetivo)) {
+                encontrado = true;
                 break;
             }
             auxiliar.apilar(actual);
@@ -609,6 +622,7 @@ public class SistemaAsistencia {
         while (!auxiliar.estaVacia()) {
             pilaAuditoriaMaletines.apilar(auxiliar.desapilar());
         }
+        return encontrado;
     }
 
     // =========================================================================
